@@ -2,7 +2,7 @@
 
 **Author**: `https://github.com/meituan-search`
 
-Last updated: 08/11/2026
+Last updated: 12/15/2026
 
 ## 1. Scope of Support
 
@@ -32,6 +32,19 @@ The MTP training process can be flexibly controlled through the following config
 | Full-Parameter MTP Training | `enable=True`<br>`enable_train=True`<br>`mtp_loss_scaling_factor=0.1`                                                                                                                                                                                                                              | MTP Loss will apply to all model parameters                            |
 | MTP Parameter-Only Training | `enable=True`<br>`enable_train=True`<br>`detach_encoder=True`                                                                                                                                                                                                                                      | Freeze the Encoder layer, update only MTP module parameters, MTP Loss applies only to MTP parameters |
 | MTP Accelerated Rollout | 1. vLLM configuration:<br>`enable=True`<br>`enable_rollout=True`<br>`method="mtp"`<br>`num_speculative_tokens=1`<br>2. SGLang configuration:<br>`enable=True`<br>`enable_rollout=True`<br>`speculative_algorithm="EAGLE"`<br>`speculative_num_steps=2`<br>`speculative_eagle_topk=2`<br>`speculative_num_draft_tokens=4` | Achieve inference acceleration during the Rollout phase based on MTP                      |
+
+### FSDP actors with vLLM MTP rollout
+
+An FSDP actor may omit the MTP head from weight updates, for example when the
+Hugging Face model does not load the checkpoint's `mtp.*` parameters. With the
+default `dummy` loader, the vLLM drafter can then keep its random initial weights.
+
+For a checkpoint that includes MTP weights, set `actor_rollout_ref.rollout.load_format=auto`.
+Check for overrides in `rollout.engine_kwargs.vllm` and, for disaggregated serving,
+`rollout.disaggregation.decode_engine_kwargs`. If you specify
+`speculative_config.draft_load_config`, its loader takes precedence for the drafter.
+Loading pretrained weights at startup does not train the MTP head or add it to
+the actor's weight updates.
 
 ## 3. Experimental Results
 

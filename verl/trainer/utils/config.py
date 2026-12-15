@@ -13,6 +13,9 @@
 # limitations under the License.
 """PPO trainer configuration validation helpers."""
 
+import json
+import warnings
+from collections.abc import Mapping
 from typing import Any, Literal, get_args
 
 from omegaconf import DictConfig
@@ -45,6 +48,51 @@ def _validate_router_replay_config(actor_config: Any, rollout_correction: Any) -
         raise ValueError(
             "router_replay.mode='R2' requires algorithm.rollout_correction.bypass_mode=False: "
             "R2 records routes while recomputing actor old_log_probs, but bypass mode skips that forward."
+        )
+
+
+def _warn_if_fsdp_mtp_uses_dummy_weights(actor_rollout_ref: DictConfig) -> None:
+    """Warn if a vLLM MTP drafter may never receive checkpoint weights from FSDP."""
+    rollout = actor_rollout_ref.rollout
+    if actor_rollout_ref.actor.get("strategy") not in ("fsdp", "fsdp2") or rollout.get("name") != "vllm":
+        return
+
+    # vLLM skips null overrides. In disaggregated serving the decode replica runs the drafter.
+    common = (rollout.get("engine_kwargs") or {}).get("vllm") or {}
+    pd = rollout.get("disaggregation") or {}
+    decode = (pd.get("decode_engine_kwargs") or {}) if pd.get("enabled") else {}
+
+    def option(name, default=None):
+        for kwargs in (decode, common):
+            for key in (name, name.replace("_", "-")):
+                if kwargs.get(key) is not None:
+                    return kwargs[key]
+        return default
+
+    mtp = rollout.get("mtp") or {}
+    method = mtp.get("method", "mtp") if mtp.get("enable") and mtp.get("enable_rollout") else None
+    speculative = option("speculative_config", {})
+    if isinstance(speculative, str):
+        try:
+            speculative = json.loads(speculative)
+        except json.JSONDecodeError:
+            return  # Leave invalid engine arguments to vLLM.
+    if not isinstance(speculative, Mapping) or (speculative.get("method") or method) != "mtp":
+        return
+
+    # An explicit draft LoadConfig replaces the target loader and defaults to "auto".
+    draft = speculative.get("draft_load_config")
+    if isinstance(draft, Mapping):
+        load_format = draft.get("load_format", "auto")
+    else:
+        load_format = option("load_format", rollout.get("load_format", "dummy"))
+    if str(load_format).lower() == "dummy":
+        warnings.warn(
+            "The vLLM MTP drafter may retain random weights with load_format=dummy if the FSDP actor "
+            "does not export MTP weights (e.g. Qwen3.5). Set actor_rollout_ref.rollout.load_format=auto "
+            "and check vLLM loader overrides, including speculative_config.draft_load_config.",
+            UserWarning,
+            stacklevel=2,
         )
 
 
@@ -169,6 +217,7 @@ def validate_config(
     actor_config.validate(n_gpus, config.data.train_batch_size, config.actor_rollout_ref.model)
     _validate_router_replay_config(actor_config, config.algorithm.get("rollout_correction", None))
     _validate_score_centering_config(config)
+    _warn_if_fsdp_mtp_uses_dummy_weights(config.actor_rollout_ref)
 
     if not config.actor_rollout_ref.actor.use_dynamic_bsz:
         if use_reference_policy:
