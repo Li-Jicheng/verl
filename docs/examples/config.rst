@@ -3,7 +3,7 @@
 Config Explanation
 ===================
 
-Last updated: 12/13/2026.
+Last updated: 12/15/2026.
 
 ppo_trainer.yaml for RL FSDP Backend
 -------------------------------------
@@ -272,9 +272,12 @@ Actor/Rollout/Reference Policy
     Supported values: ``flash_attention_2``, ``eager``, ``sdpa``. Use ``eager`` for debugging or
     compatibility issues. See :ref:`attention-implementation-override` for detailed usage.
 
-- ``actor_rollout_ref.model.enable_gradient_checkpointing``: FSDP only, decide
-  Whether to enable gradient checkpointing for the actor,
-  Megatron uses recompute options in ``override_transformer_config`` to set this
+- ``actor_rollout_ref.model.enable_gradient_checkpointing``: Enable gradient
+  checkpointing for FSDP and VeOmni. Megatron ignores this flag. To enable
+  activation recomputation for a Megatron actor, set ``recompute_granularity``
+  under ``actor_rollout_ref.actor.megatron.override_transformer_config``.
+  For example, use ``full`` with ``recompute_method=uniform`` and
+  ``recompute_num_layers=1`` to checkpoint each transformer layer.
 - ``actor_rollout_ref.model.enable_activation_offload``: Whether to enable
   activation offloading for the actor
 - ``actor_rollout_ref.model.trust_remote_code``: Whether to enable loading

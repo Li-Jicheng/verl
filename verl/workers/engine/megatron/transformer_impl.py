@@ -42,6 +42,7 @@ from verl.workers.engine.megatron.patch.router_replay_patch import (
     apply_router_replay_patch,
 )
 from verl.workers.engine.megatron.utils.checkpoint_manager import MegatronCheckpointManager
+from verl.workers.engine.megatron.utils.config_checks import warn_if_gradient_checkpointing_ignored
 from verl.workers.engine.megatron.utils.dynamic_cp_scheduler import (
     DCP_GROUP_LEADER,
     DCP_LOCAL_NUM_TOKENS,
@@ -482,6 +483,7 @@ class MegatronEngine(BaseEngine):
             peft_config=self.model_config.get("lora", None),
         )
         self.tf_config = updated_tf_config
+        warn_if_gradient_checkpointing_ignored(self.model_config, self.engine_config, self.tf_config)
         print(f"module: {len(module)}")
 
         if self.engine_config.use_dist_checkpointing:

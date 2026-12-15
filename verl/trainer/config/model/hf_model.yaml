@@ -30,7 +30,7 @@ external_lib: null
 # override hf config
 override_config: {}
 
-# whether to enable gradient checkpointing. Only valid when we use hf model definition
+# FSDP and VeOmni use this flag. For Megatron, set override_transformer_config.recompute_granularity.
 enable_gradient_checkpointing: True
 
 # whether to enable activation offload. Only valid when we use hf model definition
