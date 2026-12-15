@@ -33,10 +33,15 @@ from verl.trainer.utils import config as config_mod
         ("fsdp", {"load_format": "auto"}, False),
         ("fsdp", {"engine_kwargs": {"vllm": {"load_format": "auto"}}}, False),
         ("fsdp", {"engine_kwargs": {"vllm": {"load-format": "auto"}}}, False),
+        ("fsdp", {"engine_kwargs": {"vllm": {"load-format": "auto", "load_format": "dummy"}}}, False),
         ("fsdp", {"engine_kwargs": {"vllm": {"load_format": None}}}, True),
         ("fsdp", {"load_format": "auto", "engine_kwargs": {"vllm": {"load_format": "dummy"}}}, True),
         ("fsdp", {"engine_kwargs": {"vllm": {"speculative_config": {"method": "ngram"}}}}, False),
         ("fsdp", {"engine_kwargs": {"vllm": {"speculative_config": '{"method": "ngram"}'}}}, False),
+        ("fsdp", {"engine_kwargs": {"vllm": {"speculative_config": {"method": "qwen3_5_mtp"}}}}, True),
+        # The server appends its own --speculative_config after the dashed argument when MTP is enabled.
+        ("fsdp", {"engine_kwargs": {"vllm": {"speculative-config": {"draft_load_config": {}}}}}, True),
+        ("fsdp", {"mtp": None, "engine_kwargs": {"vllm": {"speculative-config": {"method": "mtp"}}}}, True),
         ("fsdp", {"engine_kwargs": {"vllm": {"speculative_config": {"draft_load_config": {}}}}}, False),
         (
             "fsdp",

@@ -62,22 +62,31 @@ def _warn_if_fsdp_mtp_uses_dummy_weights(actor_rollout_ref: DictConfig) -> None:
     pd = rollout.get("disaggregation") or {}
     decode = (pd.get("decode_engine_kwargs") or {}) if pd.get("enabled") else {}
 
-    def option(name, default=None):
-        for kwargs in (decode, common):
-            for key in (name, name.replace("_", "-")):
+    # Match launch_server's insertion order. vLLM normalizes dashes only after
+    # the server has emitted the CLI arguments, and the last spelling wins.
+    args = {"load_format": rollout.get("load_format", "dummy")}
+    for kwargs in (common, decode):
+        for key in kwargs:
+            if key in ("load_format", "load-format", "speculative_config", "speculative-config"):
                 if kwargs.get(key) is not None:
-                    return kwargs[key]
-        return default
-
+                    args[key] = kwargs[key]
     mtp = rollout.get("mtp") or {}
-    method = mtp.get("method", "mtp") if mtp.get("enable") and mtp.get("enable_rollout") else None
-    speculative = option("speculative_config", {})
+    method = None
+    if mtp.get("enable") and mtp.get("enable_rollout"):
+        method = mtp.get("method", "mtp")
+        args.setdefault("speculative_config", {})
+    options = {key.replace("-", "_"): value for key, value in args.items()}
+    speculative = options.get("speculative_config", {})
     if isinstance(speculative, str):
         try:
             speculative = json.loads(speculative)
         except json.JSONDecodeError:
             return  # Leave invalid engine arguments to vLLM.
-    if not isinstance(speculative, Mapping) or (speculative.get("method") or method) != "mtp":
+    if not isinstance(speculative, Mapping):
+        return
+    method = speculative.get("method") or method
+    # vLLM also accepts legacy model-specific names such as qwen3_5_mtp.
+    if not isinstance(method, str) or (method != "mtp" and not method.endswith("_mtp")):
         return
 
     # An explicit draft LoadConfig replaces the target loader and defaults to "auto".
@@ -85,7 +94,7 @@ def _warn_if_fsdp_mtp_uses_dummy_weights(actor_rollout_ref: DictConfig) -> None:
     if isinstance(draft, Mapping):
         load_format = draft.get("load_format", "auto")
     else:
-        load_format = option("load_format", rollout.get("load_format", "dummy"))
+        load_format = options["load_format"]
     if str(load_format).lower() == "dummy":
         warnings.warn(
             "The vLLM MTP drafter may retain random weights with load_format=dummy if the FSDP actor "
